@@ -37,11 +37,21 @@ class HomeAssistantBindingTests(unittest.IsolatedAsyncioTestCase):
             async_subscribe=subscribe, async_publish=publish,
             async_subscribe_connection_status=connection_status,
         )
+        polls = []
+
+        def background(coro, name, *, eager_start):
+            self.assertFalse(eager_start)
+            self.assertIn("unit", name)
+            polls.append(asyncio.create_task(coro))
+            return polls[-1]
+
         with patch.dict(sys.modules, {"homeassistant": ModuleType("homeassistant"),
                                     "homeassistant.components": package,
                                     "homeassistant.core": SimpleNamespace(callback=lambda f: f)}):
             vector, close = await async_bind(
-                SimpleNamespace(async_create_task=asyncio.create_task), "unit")
+                SimpleNamespace(async_create_task=asyncio.create_task,
+                                async_create_background_task=background), "unit")
+        self.assertEqual(len(polls), 1)
         self.addCleanup(close)
         initial = callbacks[0]
         status = False
@@ -67,5 +77,8 @@ class HomeAssistantBindingTests(unittest.IsolatedAsyncioTestCase):
         close()
         self.assertIn(callbacks[-1], removed)
         self.assertIn(listener, removed)
+        self.assertEqual(len(polls), 2)
+        await asyncio.gather(*polls, return_exceptions=True)
+        self.assertTrue(all(task.cancelled() for task in polls))
         with self.assertRaises(VectorUnavailable):
             await vector.refresh()

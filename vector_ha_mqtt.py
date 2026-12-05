@@ -4,9 +4,10 @@ from __future__ import annotations
 import asyncio
 
 from vector_mqtt import VectorMqtt
+from vector_poll import poll
 
 
-async def async_bind(hass, topic):
+async def async_bind(hass, topic, *, auto_poll=True):
     from homeassistant.components import mqtt
     from homeassistant.core import callback
 
@@ -21,10 +22,11 @@ async def async_bind(hass, topic):
     vector = VectorMqtt(topic, publish)
     active = None
     task = None
+    poll_task = None
     closed = False
 
     async def subscribe(epoch):
-        nonlocal active
+        nonlocal active, poll_task
 
         @callback
         def received(message):
@@ -36,13 +38,20 @@ async def async_bind(hass, topic):
             return
         active = unsub
         vector.connection_ready(epoch)
+        if auto_poll:
+            poll_task = hass.async_create_background_task(
+                poll(vector.refresh), f"Vector MQTT refresh: {topic}", eager_start=False,
+            )
 
     @callback
     def changed(connected):
-        nonlocal active, task
+        nonlocal active, task, poll_task
         if closed:
             return
         epoch = vector.connection(False)
+        if poll_task is not None:
+            poll_task.cancel()
+            poll_task = None
         if active is not None:
             active()
             active = None

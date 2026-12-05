@@ -33,6 +33,10 @@ class VectorMqtt:
         self._pending = None
         self._connected_at = 0
 
+    @property
+    def request_in_progress(self):
+        return self._busy
+
     def connection(self, connected):
         """Begin a new epoch; return its token for the MQTT callback."""
         self._connected = connected

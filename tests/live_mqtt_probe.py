@@ -48,10 +48,10 @@ async def run(hass):
             assert not vector.state.online(now=monotonic(), max_age=90)
             marker("PASS_retained_not_online")
 
-            read = asyncio.create_task(vector.refresh())
             assert await commands.get() == {"capabilities": {}}
             await state({"on_off":"off", "stepper":3})
-            await read
+            await eventually(lambda: vector.state.online(now=monotonic(), max_age=90))
+            await eventually(lambda: not vector.request_in_progress)
             marker("PASS_refresh")
 
             order = {"on_off":"on", "mode":"manual", "speed":0}
@@ -76,11 +76,12 @@ async def run(hass):
             assert not vector.state.online(now=monotonic(), max_age=90)
             marker("restore_broker")
             await eventually(lambda: mqtt.is_connected(hass))
-            await asyncio.sleep(2)
-            assert count == 3, count
+            assert await commands.get() == {"capabilities": {}}
+            assert count == 4, count
             epoch = vector.state.epoch
             await state({"on_off":"on", "mode":"manual", "speed":0,"stepper":1})
             await eventually(lambda: vector.state.online(now=monotonic(), max_age=90))
+            await eventually(lambda: not vector.request_in_progress)
             assert vector.state.epoch == epoch
             marker("PASS_reconnect_no_replay")
         finally:
