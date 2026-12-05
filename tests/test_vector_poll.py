@@ -2,8 +2,8 @@ import asyncio
 import unittest
 from unittest.mock import AsyncMock
 
-from vector_mqtt import VectorBusy, VectorUnavailable
-from vector_poll import poll
+from custom_components.vakio_vector.vector_mqtt import VectorBusy, VectorUnavailable
+from custom_components.vakio_vector.vector_poll import poll
 
 
 class PollTests(unittest.IsolatedAsyncioTestCase):

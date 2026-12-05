@@ -1,6 +1,6 @@
 import unittest
 
-from vector_protocol import PacketError, VectorState, decode_packet
+from custom_components.vakio_vector.vector_protocol import PacketError, VectorState, decode_packet
 
 
 class VectorProtocolTests(unittest.TestCase):

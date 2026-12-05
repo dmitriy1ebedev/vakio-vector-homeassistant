@@ -5,8 +5,8 @@ from time import monotonic
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
-from vector_ha_mqtt import async_bind
-from vector_mqtt import VectorUnavailable
+from custom_components.vakio_vector.vector_ha_mqtt import async_bind
+from custom_components.vakio_vector.vector_mqtt import VectorUnavailable
 
 
 class HomeAssistantBindingTests(unittest.IsolatedAsyncioTestCase):

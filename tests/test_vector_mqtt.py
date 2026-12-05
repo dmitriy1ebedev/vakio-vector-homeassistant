@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from vector_mqtt import VectorBusy, VectorMqtt, VectorUnavailable
+from custom_components.vakio_vector.vector_mqtt import VectorBusy, VectorMqtt, VectorUnavailable
 
 
 class MqttTests(unittest.IsolatedAsyncioTestCase):
@@ -73,7 +73,7 @@ class MqttTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_timeout_does_not_retry_and_releases_slot(self):
         original_timeout = asyncio.timeout
-        with patch("vector_mqtt.asyncio.timeout", side_effect=lambda _: original_timeout(0.01)):
+        with patch("custom_components.vakio_vector.vector_mqtt.asyncio.timeout", side_effect=lambda _: original_timeout(0.01)):
             with self.assertRaises(TimeoutError):
                 await self.vector.command({"capabilities": {"speed": 7}})
             with self.assertRaises(TimeoutError):

@@ -8,8 +8,8 @@ from homeassistant.components import mqtt
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import callback
 
-from vector_ha_mqtt import async_bind
-from vector_mqtt import VectorUnavailable
+from custom_components.vakio_vector.vector_ha_mqtt import async_bind
+from custom_components.vakio_vector.vector_mqtt import VectorUnavailable
 
 LOG = logging.getLogger(__name__)
 CFG = Path("/config")

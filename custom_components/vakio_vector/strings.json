@@ -1,0 +1,23 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect VAKIO Vector",
+        "description": "Use the topic configured in the Vector local MQTT settings. Remove the old MQTT package first; supply its device ID if it was customized.",
+        "data": {
+          "topic": "MQTT topic",
+          "legacy_device_id": "Legacy MQTT device ID (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_topic": "Use one MQTT topic segment (letters, digits, underscore or hyphen).",
+      "invalid_legacy_device_id": "Use lowercase letters, digits or underscore.",
+      "legacy_exists": "The old MQTT device is still registered. Remove the old package and its device first.",
+      "mqtt_required": "Set up the Home Assistant MQTT integration first."
+    },
+    "abort": {
+      "already_configured": "This Vector topic is already configured."
+    }
+  }
+}

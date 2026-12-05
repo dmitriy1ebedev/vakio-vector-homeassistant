@@ -1,0 +1,13 @@
+{
+  "domain": "vakio_vector",
+  "name": "VAKIO Vector",
+  "version": "0.1.0",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [
+    "mqtt"
+  ],
+  "documentation": "https://github.com/dmitriy1ebedev/vakio-vector-homeassistant",
+  "iot_class": "local_push",
+  "requirements": []
+}
