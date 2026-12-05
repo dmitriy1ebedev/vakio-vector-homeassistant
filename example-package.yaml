@@ -276,7 +276,7 @@
         },
         "state_topic": "device/example_vector/vector/mode",
         "qos": 0,
-        "value_template": "{% set m={0:'Открывается',1:'Открыта',2:'Закрывается',3:'Закрыта'} %}{{ m.get((value_json.capabilities | default({})).stepper | int(-1), states('sensor.example_vector_damper')) }}"
+        "value_template": "{% set c = value_json.capabilities if value_json is mapping and value_json.capabilities is defined else none %}{% set m={'0':'Открывается','1':'Открыта','2':'Закрывается','3':'Закрыта'} %}{{ m.get(c.stepper | string, states('sensor.example_vector_damper')) if c is mapping and c.stepper is defined else states('sensor.example_vector_damper') }}"
       }
     },
     {

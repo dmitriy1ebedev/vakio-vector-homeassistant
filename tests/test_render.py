@@ -41,6 +41,13 @@ class PackageTests(unittest.TestCase):
         self.assertIn("c.stepper | int(-1) == 1", e["value_template"])
         self.assertIn("c.speed | int(-1) == 0", e["value_template"])
 
+    def test_damper_template_preserves_state_without_valid_position(self):
+        damper = entities(render("bedroom_vector"))["sensor.bedroom_vector_damper"]
+        template = damper["value_template"]
+        self.assertIn("c is mapping and c.stepper is defined", template)
+        self.assertIn("m.get(c.stepper | string, states('sensor.bedroom_vector_damper'))", template)
+        self.assertNotIn("c.stepper | int", template)
+
     def test_speed_heat_and_sensor_boundaries(self):
         e = entities(render("vakio_vector"))
         self.assertEqual((e["fan.vakio_vector"]["speed_range_min"], e["fan.vakio_vector"]["speed_range_max"]), (1, 7))
