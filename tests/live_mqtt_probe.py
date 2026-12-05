@@ -1,0 +1,99 @@
+import asyncio
+import json
+import logging
+from pathlib import Path
+from time import monotonic
+
+from homeassistant.components import mqtt
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import callback
+
+from vector_ha_mqtt import async_bind
+from vector_mqtt import VectorUnavailable
+
+LOG = logging.getLogger(__name__)
+CFG = Path("/config")
+TOPIC = "device/lab_vector/vector/mode"
+COMMAND = "server/lab_vector/vector/mode"
+
+async def eventually(predicate, limit=15):
+    async with asyncio.timeout(limit):
+        while not predicate():
+            await asyncio.sleep(.05)
+
+async def run(hass):
+    commands = asyncio.Queue()
+    count = 0
+
+    @callback
+    def incoming(message):
+        nonlocal count
+        count += 1
+        commands.put_nowait(json.loads(message.payload))
+
+    async def state(fields, retain=False):
+        await mqtt.async_publish(hass, TOPIC, json.dumps({"capabilities": fields}),
+                                qos=0, retain=retain)
+
+    def marker(name):
+        (CFG / name).touch()
+
+    async with asyncio.timeout(65):
+        await eventually(lambda: mqtt.is_connected(hass))
+        model_unsub = await mqtt.async_subscribe(hass, COMMAND, incoming, qos=0)
+        await state({"on_off":"on", "mode":"manual", "speed":0,"stepper":1}, retain=True)
+        vector, close = await async_bind(hass, "lab_vector")
+        try:
+            await eventually(lambda: vector.state.latest("capabilities", "on_off") is not None)
+            assert not vector.state.online(now=monotonic(), max_age=90)
+            marker("PASS_retained_not_online")
+
+            read = asyncio.create_task(vector.refresh())
+            assert await commands.get() == {"capabilities": {}}
+            await state({"on_off":"off", "stepper":3})
+            await read
+            marker("PASS_refresh")
+
+            order = {"on_off":"on", "mode":"manual", "speed":0}
+            motion = asyncio.create_task(vector.command({"capabilities": order}))
+            assert await commands.get() == {"capabilities": order}
+            await state(order | {"stepper":0})
+            await eventually(lambda: vector.state.latest("capabilities", "stepper").value == 0)
+            assert not motion.done()
+            await state({"stepper":1})
+            await motion
+            marker("PASS_passive")
+
+            pending = asyncio.create_task(vector.command({"capabilities":{"speed":7}}))
+            assert await commands.get() == {"capabilities":{"speed":7}}
+            marker("cut_broker")
+            try:
+                await pending
+            except VectorUnavailable:
+                marker("PASS_disconnect")
+            else:
+                raise AssertionError("command was not invalidated by disconnect")
+            assert not vector.state.online(now=monotonic(), max_age=90)
+            marker("restore_broker")
+            await eventually(lambda: mqtt.is_connected(hass))
+            await asyncio.sleep(2)
+            assert count == 3, count
+            epoch = vector.state.epoch
+            await state({"on_off":"on", "mode":"manual", "speed":0,"stepper":1})
+            await eventually(lambda: vector.state.online(now=monotonic(), max_age=90))
+            assert vector.state.epoch == epoch
+            marker("PASS_reconnect_no_replay")
+        finally:
+            close()
+            model_unsub()
+    marker("ALL_PASS")
+
+async def async_setup(hass, config):
+    async def started(event):
+        try:
+            await run(hass)
+        except Exception:
+            LOG.exception("Vector isolated acceptance failed")
+            (CFG / "FAIL").touch()
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, started)
+    return True
