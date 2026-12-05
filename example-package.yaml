@@ -236,7 +236,7 @@
         "command_topic": "server/example_vector/vector/mode",
         "retain": false,
         "optimistic": false,
-        "value_template": "{% set m={0:'Портрет',1:'Портрет перевёрнутый',2:'Альбом',3:'Альбом перевёрнутый'} %}{{ m.get((value_json.settings | default({})).disp_rotate | int(-1), states('select.example_vector_display_rotate')) }}",
+        "value_template": "{% set settings = value_json.settings if value_json is mapping and value_json.settings is defined else none %}{% if settings is mapping and settings.disp_rotate is defined %}{{ {'0':'Портрет','1':'Портрет перевёрнутый','2':'Альбом','3':'Альбом перевёрнутый'}.get(settings.disp_rotate | string, '') }}{% endif %}",
         "command_template": "{% set m={'Портрет':0,'Портрет перевёрнутый':1,'Альбом':2,'Альбом перевёрнутый':3} %}{{ {'settings': {'disp_rotate':m[value]}} | to_json }}"
       }
     },

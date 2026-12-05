@@ -14,6 +14,14 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(len(out), 13)
         self.assertEqual(len({s["unique_id"] for s in out.values()}), 13)
 
+    def test_rotation_template_ignores_partial_messages(self):
+        rotation = entities(render("vakio_vector"))["select.vakio_vector_display_rotate"]
+        template = rotation["value_template"]
+        self.assertIn("settings is mapping and settings.disp_rotate is defined", template)
+        self.assertIn(".get(settings.disp_rotate | string, '')", template)
+        self.assertNotIn("states(", template)
+        self.assertEqual(len(rotation["options"]), 4)
+
     def test_strictly_scoped_topic_and_ids(self):
         out = self.assert_package(render("BedRoom-Unit", "room"))
         for e in out.values():
