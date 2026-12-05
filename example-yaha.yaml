@@ -1,0 +1,87 @@
+{
+  "yandex_smart_home": {
+    "entity_config": {
+      "fan.example_vector": {
+        "type": "devices.types.ventilation",
+        "name": "Бризер",
+        "room": "Комната",
+        "modes": {
+          "fan_speed": {
+            "one": "14",
+            "two": "28",
+            "three": "42",
+            "four": "57",
+            "five": "71",
+            "six": "85",
+            "seven": "100"
+          },
+          "ventilation_mode": {
+            "auto": "smart",
+            "supply_air": "manual"
+          },
+          "thermostat": {
+            "fan_only": "off",
+            "heat": "on"
+          }
+        },
+        "custom_ranges": {
+          "open": {
+            "state_template": "{% set s = states('sensor.example_vector_damper') %}{{ 100 if s == 'Открыта' else 0 if s == 'Закрыта' else none }}",
+            "range": {
+              "min": 0,
+              "max": 100,
+              "precision": 100
+            },
+            "set_value": {
+              "action": "mqtt.publish",
+              "data": {
+                "topic": "server/example_vector/vector/mode",
+                "payload": "{{ ({'capabilities': {'on_off':'on','mode':'manual','speed':0}} if value | float(0) >= 50 else {'capabilities': {'on_off':'off'}}) | to_json }}"
+              }
+            }
+          },
+          "temperature": {
+            "state_entity_id": "number.example_vector_heat",
+            "range": {
+              "min": 5,
+              "max": 30,
+              "precision": 1
+            },
+            "set_value": {
+              "action": "number.set_value",
+              "target": {
+                "entity_id": "number.example_vector_heat"
+              },
+              "data": {
+                "value": "{{ value | round(0) | int }}"
+              }
+            }
+          }
+        },
+        "custom_modes": {
+          "ventilation_mode": {
+            "state_entity_id": "fan.example_vector",
+            "state_attribute": "preset_mode",
+            "set_mode": {
+              "action": "mqtt.publish",
+              "data": {
+                "topic": "server/example_vector/vector/mode",
+                "payload": "{{ {'capabilities': {'on_off':'on','mode':mode}} | to_json }}"
+              }
+            }
+          },
+          "thermostat": {
+            "state_entity_id": "switch.example_vector_heater",
+            "set_mode": {
+              "action": "mqtt.publish",
+              "data": {
+                "topic": "server/example_vector/vector/mode",
+                "payload": "{{ {'settings': {'heater_state':mode}} | to_json }}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

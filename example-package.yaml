@@ -1,0 +1,375 @@
+{
+  "mqtt": [
+    {
+      "number": {
+        "name": "Температура подогрева",
+        "unique_id": "example_vector_heat",
+        "default_entity_id": "number.example_vector_heat",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "min": 5,
+        "max": 30,
+        "step": 1,
+        "mode": "slider",
+        "unit_of_measurement": "°C",
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "value_template": "{{ (value_json.capabilities | default({})).heat | default(states('number.example_vector_heat')) }}",
+        "command_template": "{{ {'capabilities': {'heat': value | int}} | to_json }}"
+      }
+    },
+    {
+      "switch": {
+        "name": "Нагреватель",
+        "unique_id": "example_vector_heater",
+        "default_entity_id": "switch.example_vector_heater",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "state_on": "on",
+        "state_off": "off",
+        "payload_on": "{\"settings\":{\"heater_state\":\"on\"}}",
+        "payload_off": "{\"settings\":{\"heater_state\":\"off\"}}",
+        "value_template": "{{ (value_json.settings | default({})).heater_state | default('') }}"
+      }
+    },
+    {
+      "switch": {
+        "name": "Продувка",
+        "unique_id": "example_vector_blow",
+        "default_entity_id": "switch.example_vector_blow",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "state_on": "on",
+        "state_off": "off",
+        "payload_on": "{\"capabilities\":{\"blow\":\"on\"}}",
+        "payload_off": "{\"capabilities\":{\"blow\":\"off\"}}",
+        "value_template": "{{ (value_json.capabilities | default({})).blow | default('') }}"
+      }
+    },
+    {
+      "number": {
+        "name": "Время продувки",
+        "unique_id": "example_vector_blow_time",
+        "default_entity_id": "number.example_vector_blow_time",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "entity_category": "config",
+        "min": 1,
+        "max": 10,
+        "step": 1,
+        "mode": "slider",
+        "unit_of_measurement": "min",
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "value_template": "{{ (value_json.settings | default({})).blow_time | default(states('number.example_vector_blow_time')) }}",
+        "command_template": "{{ {'settings': {'blow_time': value | int}} | to_json }}"
+      }
+    },
+    {
+      "number": {
+        "name": "Яркость дисплея",
+        "unique_id": "example_vector_display_brightness",
+        "default_entity_id": "number.example_vector_display_brightness",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "entity_category": "config",
+        "min": 5,
+        "max": 100,
+        "step": 1,
+        "mode": "slider",
+        "unit_of_measurement": "%",
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "value_template": "{{ (value_json.settings | default({})).disp_bright | default(states('number.example_vector_display_brightness')) }}",
+        "command_template": "{{ {'settings': {'disp_bright': value | int}} | to_json }}"
+      }
+    },
+    {
+      "switch": {
+        "name": "Автояркость дисплея",
+        "unique_id": "example_vector_display_auto",
+        "default_entity_id": "switch.example_vector_display_auto",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "entity_category": "config",
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "state_on": "on",
+        "state_off": "off",
+        "payload_on": "{\"settings\":{\"disp_mode\":\"on\"}}",
+        "payload_off": "{\"settings\":{\"disp_mode\":\"off\"}}",
+        "value_template": "{{ (value_json.settings | default({})).disp_mode | default('') }}"
+      }
+    },
+    {
+      "switch": {
+        "name": "Дисплей всегда включён",
+        "unique_id": "example_vector_display_always_on",
+        "default_entity_id": "switch.example_vector_display_always_on",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "entity_category": "config",
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "state_on": "on",
+        "state_off": "off",
+        "payload_on": "{\"settings\":{\"always_on\":\"on\"}}",
+        "payload_off": "{\"settings\":{\"always_on\":\"off\"}}",
+        "value_template": "{{ (value_json.settings | default({})).always_on | default('') }}"
+      }
+    },
+    {
+      "switch": {
+        "name": "Пробуждение дисплея",
+        "unique_id": "example_vector_display_wakeup",
+        "default_entity_id": "switch.example_vector_display_wakeup",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "entity_category": "config",
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "state_on": "on",
+        "state_off": "off",
+        "payload_on": "{\"settings\":{\"disp_wakeup\":\"on\"}}",
+        "payload_off": "{\"settings\":{\"disp_wakeup\":\"off\"}}",
+        "value_template": "{{ (value_json.settings | default({})).disp_wakeup | default('') }}"
+      }
+    },
+    {
+      "select": {
+        "name": "Ориентация дисплея",
+        "unique_id": "example_vector_display_rotate",
+        "default_entity_id": "select.example_vector_display_rotate",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "entity_category": "config",
+        "options": [
+          "Портрет",
+          "Портрет перевёрнутый",
+          "Альбом",
+          "Альбом перевёрнутый"
+        ],
+        "command_topic": "server/example_vector/vector/mode",
+        "retain": false,
+        "optimistic": false,
+        "value_template": "{% set m={0:'Портрет',1:'Портрет перевёрнутый',2:'Альбом',3:'Альбом перевёрнутый'} %}{{ m.get((value_json.settings | default({})).disp_rotate | int(-1), states('select.example_vector_display_rotate')) }}",
+        "command_template": "{% set m={'Портрет':0,'Портрет перевёрнутый':1,'Альбом':2,'Альбом перевёрнутый':3} %}{{ {'settings': {'disp_rotate':m[value]}} | to_json }}"
+      }
+    },
+    {
+      "binary_sensor": {
+        "name": "Датчик CO₂ установлен",
+        "unique_id": "example_vector_co2_sensor",
+        "default_entity_id": "binary_sensor.example_vector_co2_sensor",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "entity_category": "diagnostic",
+        "payload_on": "on",
+        "payload_off": "off",
+        "value_template": "{{ (value_json.settings | default({})).sens_co2 | default('') }}"
+      }
+    },
+    {
+      "sensor": {
+        "name": "Заслонка",
+        "unique_id": "example_vector_damper",
+        "default_entity_id": "sensor.example_vector_damper",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "value_template": "{% set m={0:'Открывается',1:'Открыта',2:'Закрывается',3:'Закрыта'} %}{{ m.get((value_json.capabilities | default({})).stepper | int(-1), states('sensor.example_vector_damper')) }}"
+      }
+    },
+    {
+      "fan": {
+        "name": "Вентиляция",
+        "unique_id": "example_vector_fan",
+        "default_entity_id": "fan.example_vector",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "qos": 0,
+        "command_topic": "server/example_vector/vector/mode",
+        "payload_on": "on",
+        "payload_off": "off",
+        "state_value_template": "{{ (value_json.capabilities | default({})).on_off | default('') }}",
+        "command_template": "{{ {'capabilities': {'on_off': value}} | to_json }}",
+        "percentage_command_topic": "server/example_vector/vector/mode",
+        "percentage_command_template": "{{ {'capabilities': {'speed': value | int}} | to_json if value | int > 0 else {'capabilities': {'on_off': 'off'}} | to_json }}",
+        "percentage_state_topic": "device/example_vector/vector/mode",
+        "percentage_value_template": "{{ (value_json.capabilities | default({})).speed | default('') }}",
+        "speed_range_min": 1,
+        "speed_range_max": 7,
+        "preset_modes": [
+          "manual",
+          "smart"
+        ],
+        "preset_mode_command_topic": "server/example_vector/vector/mode",
+        "preset_mode_state_topic": "device/example_vector/vector/mode",
+        "preset_mode_command_template": "{{ {'capabilities': {'mode': value}} | to_json }}",
+        "preset_mode_value_template": "{{ (value_json.capabilities | default({})).mode | default('') }}",
+        "optimistic": false,
+        "retain": false
+      }
+    },
+    {
+      "switch": {
+        "name": "Пассивное проветривание",
+        "unique_id": "example_vector_passive_air",
+        "default_entity_id": "switch.example_vector_passive_air",
+        "device": {
+          "identifiers": [
+            "example_vector"
+          ],
+          "manufacturer": "VAKIO",
+          "model": "Vector",
+          "name": "VAKIO Vector"
+        },
+        "state_topic": "device/example_vector/vector/mode",
+        "command_topic": "server/example_vector/vector/mode",
+        "state_on": "on",
+        "state_off": "off",
+        "payload_on": "{\"capabilities\":{\"on_off\":\"on\",\"mode\":\"manual\",\"speed\":0}}",
+        "payload_off": "{\"capabilities\":{\"on_off\":\"off\"}}",
+        "value_template": "{% set c = value_json.capabilities | default({}) %}{% if c.on_off is defined and c.stepper is defined %}{{ 'on' if c.on_off == 'on' and c.mode | default('') == 'manual' and c.speed | int(-1) == 0 and c.stepper | int(-1) == 1 and c.blow | default('') == 'off' else 'off' }}{% endif %}",
+        "qos": 0,
+        "retain": false,
+        "optimistic": false,
+        "icon": "mdi:window-shutter-open"
+      }
+    }
+  ],
+  "automation": [
+    {
+      "id": "example_vector_mqtt_status_refresh",
+      "alias": "VAKIO Vector: обновить состояние",
+      "mode": "single",
+      "triggers": [
+        {
+          "trigger": "homeassistant",
+          "event": "start"
+        },
+        {
+          "trigger": "time_pattern",
+          "minutes": "/1"
+        }
+      ],
+      "actions": [
+        {
+          "action": "mqtt.publish",
+          "data": {
+            "topic": "server/example_vector/vector/mode",
+            "payload": "{\"capabilities\":{}}",
+            "qos": 1,
+            "retain": false
+          }
+        }
+      ]
+    }
+  ]
+}
