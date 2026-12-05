@@ -1,0 +1,89 @@
+import asyncio
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from vector_mqtt import VectorBusy, VectorMqtt, VectorUnavailable
+
+
+class MqttTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.now = 10
+        self.sent = []
+        self.ready = asyncio.Event()
+        self.vector = VectorMqtt("test", self.publish, clock=lambda: self.now)
+        self.epoch = self.vector.connection(True)
+        self.feed({"on_off": "off"})
+
+    async def publish(self, topic, payload, **options):
+        self.sent.append((topic, json.loads(payload), options))
+        self.ready.set()
+
+    def feed(self, values, *, retain=False, epoch=None, timestamp=None, topic=None):
+        self.now += 1
+        self.vector.receive(
+            SimpleNamespace(topic=topic or self.vector.up, retain=retain,
+                            timestamp=self.now if timestamp is None else timestamp,
+                            payload=json.dumps({"capabilities": values})),
+            self.epoch if epoch is None else epoch,
+        )
+
+    async def start(self, action):
+        task = asyncio.create_task(action)
+        await asyncio.wait_for(self.ready.wait(), 1)
+        return task
+
+    async def test_passive_requires_fresh_speed_zero_and_open_damper(self):
+        values = {"on_off": "on", "mode": "manual", "speed": 0}
+        task = await self.start(self.vector.command({"capabilities": values}))
+        self.feed({**values, "stepper": 1}, retain=True)
+        self.feed({**values, "stepper": 0})
+        await asyncio.sleep(0)
+        self.assertFalse(task.done())
+        self.feed({"stepper": 1})
+        await asyncio.wait_for(task, 1)
+        self.assertEqual(self.sent, [(self.vector.down, {"capabilities": values},
+                                      {"qos": 0, "retain": False})])
+
+    async def test_reconnect_rejects_pending_and_does_not_replay(self):
+        task = await self.start(self.vector.command({"capabilities": {"speed": 7}}))
+        with self.assertRaises(VectorBusy):
+            await self.vector.refresh()
+        self.vector.connection(False)
+        new = self.vector.connection(False)
+        self.vector.connection_ready(new)
+        self.feed({"speed": 7, "on_off": "on"}, epoch=self.epoch)
+        with self.assertRaises(VectorUnavailable):
+            await task
+        with self.assertRaises(VectorUnavailable):
+            await self.vector.command({"capabilities": {"speed": 7}})
+        self.assertEqual(len(self.sent), 1)
+
+    async def test_refresh_ignores_old_wrong_topic_and_retained_packets(self):
+        task = await self.start(self.vector.refresh())
+        self.feed({"on_off": "on"}, timestamp=11)
+        self.feed({"on_off": "on"}, topic="device/other/vector/mode")
+        self.feed({"on_off": "on"}, retain=True)
+        await asyncio.sleep(0)
+        self.assertFalse(task.done())
+        self.feed({"on_off": "off"})
+        await asyncio.wait_for(task, 1)
+        self.assertEqual(self.sent[0][1], {"capabilities": {}})
+
+    async def test_timeout_does_not_retry_and_releases_slot(self):
+        original_timeout = asyncio.timeout
+        with patch("vector_mqtt.asyncio.timeout", side_effect=lambda _: original_timeout(0.01)):
+            with self.assertRaises(TimeoutError):
+                await self.vector.command({"capabilities": {"speed": 7}})
+            with self.assertRaises(TimeoutError):
+                await self.vector.refresh()
+        self.assertEqual(len(self.sent), 2)
+
+    async def test_rejects_unproven_controls_before_publish(self):
+        for command in [{"capabilities": {"stepper": 1}}, {"capabilities": {"speed": 0}},
+                        {"capabilities": {"speed": True}},
+                        {"settings": {"sens_co2": "on"}}]:
+            with self.assertRaises(ValueError):
+                await self.vector.command(command)
+        self.assertEqual(self.sent, [])
