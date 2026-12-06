@@ -34,6 +34,9 @@ class VectorMqtt:
         self._publish = publish
         self._connected = False
         self._busy = False
+        self._command_active = False
+        self._idle = asyncio.Event()
+        self._idle.set()
         self._pending = None
         self._connected_at = 0
         self._listeners = set()
@@ -94,6 +97,8 @@ class VectorMqtt:
 
     async def refresh(self):
         """Read power state with a bounded wait; no output state is changed."""
+        if self._command_active:
+            raise VectorBusy("user command has priority over background refresh")
         await self._exchange({"capabilities": {}}, {("capabilities", "on_off"): None})
 
     async def command(self, groups):
@@ -111,7 +116,22 @@ class VectorMqtt:
             if valid != _PASSIVE:
                 raise ValueError("speed zero only supported as passive ventilation")
             expected["capabilities", "stepper"] = 1
-        await self._exchange(valid, expected)
+        if self._command_active:
+            raise VectorBusy("another Vector command is pending")
+        self._command_active = True
+        epoch = self.state.epoch
+        try:
+            if self._busy:
+                # Wait only for the already-sent read. Do not mix its reply
+                # with a command acknowledgement or save commands for replay.
+                async with asyncio.timeout(5.5):
+                    await self._idle.wait()
+            if (not self._connected or self.state.epoch != epoch or
+                    not self.state.online(now=self._clock(), max_age=90)):
+                raise VectorUnavailable("Vector session changed before command was sent")
+            await self._exchange(valid, expected)
+        finally:
+            self._command_active = False
 
     async def _exchange(self, groups, expected):
         if not self._connected:
@@ -119,6 +139,7 @@ class VectorMqtt:
         if self._busy:
             raise VectorBusy("another Vector request is pending")
         self._busy = True
+        self._idle.clear()
         epoch = self.state.epoch
         try:
             future = asyncio.get_running_loop().create_future()
@@ -134,3 +155,4 @@ class VectorMqtt:
                 self._pending[0].cancel()
             self._pending = None
             self._busy = False
+            self._idle.set()

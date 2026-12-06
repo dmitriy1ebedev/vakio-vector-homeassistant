@@ -25,6 +25,7 @@ async def eventually(predicate):
 async def run(hass):
     fields = {"on_off": "off", "mode": "manual", "speed": 0, "stepper": 3, "heat": 5, "blow": "off"}
     seen = []
+    held_refresh = None
 
     async def state(group, values, *, retain=False):
         await mqtt.async_publish(hass, TOPIC, json.dumps({group: values}),
@@ -36,6 +37,8 @@ async def run(hass):
         if "settings" in packet:
             await state("settings", packet["settings"])
             return
+        if packet == {"capabilities": {}} and held_refresh is not None:
+            await held_refresh.wait()
         fields.update(packet["capabilities"])
         fields["stepper"] = 1 if fields["on_off"] == "on" else 3
         await state("capabilities", fields)
@@ -207,6 +210,20 @@ async def run(hass):
             from live_yaha_probe import run_yaha
             await run_yaha(hass, fan=fan, passive=passive, damper=damper, heater=heater,
                            target=temp, eventually=eventually, fields=fields, seen=seen, marker=marker)
+
+        before = len(seen)
+        held_refresh = asyncio.Event()
+        work = asyncio.create_task(entry.runtime_data.refresh())
+        await eventually(lambda: len(seen) > before)
+        control = asyncio.create_task(change("fan", "set_percentage", fan, percentage=29))
+        await asyncio.sleep(.2)
+        assert not control.done() and seen[before:] == [{"capabilities": {}}]
+        held_refresh.set()
+        await asyncio.gather(work, control)
+        held_refresh = None
+        await eventually(lambda: hass.states.get(fan).attributes["percentage"] == 29)
+        assert seen[before:] == [{"capabilities": {}}, {"capabilities": {"speed": 2}}]
+        marker("PASS_user_command_after_slow_poll")
 
         assert await hass.config_entries.async_unload(entry.entry_id)
         await eventually(lambda: not home.available)

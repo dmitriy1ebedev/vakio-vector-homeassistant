@@ -101,6 +101,38 @@ class MqttTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([x[1] for x in self.sent],
                          [{"capabilities": {"heat": 22}}, {"settings": {"heater_state": "on"}}])
 
+    async def test_user_command_waits_for_current_poll_and_beats_next_poll(self):
+        refresh = await self.start(self.vector.refresh())
+        self.ready.clear()
+        change = asyncio.create_task(self.vector.command({"capabilities": {"speed": 7}}))
+        await asyncio.sleep(0)
+        self.assertFalse(change.done())
+        self.assertEqual(len(self.sent), 1)
+        with self.assertRaises(VectorBusy):
+            await self.vector.command({"capabilities": {"speed": 1}})
+        self.feed({"on_off": "on"})
+        await asyncio.wait_for(refresh, 1)
+        with self.assertRaises(VectorBusy):
+            await self.vector.refresh()
+        await asyncio.wait_for(self.ready.wait(), 1)
+        self.feed({"speed": 7})
+        await asyncio.wait_for(change, 1)
+        self.assertEqual([x[1] for x in self.sent],
+                         [{"capabilities": {}}, {"capabilities": {"speed": 7}}])
+
+    async def test_waiting_user_command_is_never_replayed_after_epoch_change(self):
+        refresh = await self.start(self.vector.refresh())
+        change = asyncio.create_task(self.vector.command({"capabilities": {"speed": 7}}))
+        await asyncio.sleep(0)
+        self.vector.connection(False)
+        new = self.vector.connection(True)
+        self.feed({"on_off": "on"}, epoch=new)
+        with self.assertRaises(VectorUnavailable):
+            await asyncio.wait_for(refresh, 1)
+        with self.assertRaises(VectorUnavailable):
+            await asyncio.wait_for(change, 1)
+        self.assertEqual([x[1] for x in self.sent], [{"capabilities": {}}])
+
     async def test_timeout_does_not_retry_and_releases_slot(self):
         original_timeout = asyncio.timeout
         with patch("custom_components.vakio_vector.vector_mqtt.asyncio.timeout", side_effect=lambda _: original_timeout(0.01)):
