@@ -10,6 +10,63 @@ from custom_components.vakio_vector.vector_mqtt import VectorUnavailable
 
 
 class HomeAssistantBindingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_transient_resubscribe_failure_recovers_without_second_reconnect(self):
+        connected = True
+        failures = 0
+        callbacks = []
+        removed = []
+        delays = []
+        listener = None
+
+        async def ready(_hass):
+            return True
+
+        async def mqtt_subscribe(_hass, topic, callback, **_kw):
+            nonlocal failures
+            if failures:
+                failures -= 1
+                raise RuntimeError("temporary subscribe failure")
+            callbacks.append(callback)
+            return lambda: removed.append(callback)
+
+        def status(_hass, handler):
+            nonlocal listener
+            listener = handler
+            return lambda: removed.append(handler)
+
+        async def retry_sleep(delay):
+            delays.append(delay)
+            await asyncio.sleep(0)
+
+        module = ModuleType("homeassistant.components")
+        module.mqtt = SimpleNamespace(
+            async_wait_for_mqtt_client=ready, is_connected=lambda _h: connected,
+            async_subscribe=mqtt_subscribe, async_subscribe_connection_status=status,
+        )
+        with patch.dict(sys.modules, {"homeassistant": ModuleType("homeassistant"),
+                                    "homeassistant.components": module,
+                                    "homeassistant.core": SimpleNamespace(callback=lambda f: f)}):
+            vector, close = await async_bind(SimpleNamespace(async_create_task=asyncio.create_task),
+                                             "unit", auto_poll=False, retry_sleep=retry_sleep)
+            try:
+                connected = False
+                listener(False)
+                failures = 2
+                connected = True
+                listener(True)
+                for _ in range(10):
+                    if len(callbacks) == 2:
+                        break
+                    await asyncio.sleep(0)
+                self.assertEqual(delays, [1, 2])
+                self.assertEqual(len(callbacks), 2)
+                self.assertIn(callbacks[0], removed)
+                callbacks[-1](SimpleNamespace(topic=vector.up, retain=False, timestamp=monotonic(),
+                                             payload=b'{"capabilities":{"on_off":"on"}}'))
+                self.assertTrue(vector.state.online(now=monotonic(), max_age=90))
+            finally:
+                close()
+
     async def test_disconnect_rebinds_and_unload_unsubscribes(self):
         callbacks, removed, published = [], [], []
         status = True

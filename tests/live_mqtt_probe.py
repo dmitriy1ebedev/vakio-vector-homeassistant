@@ -74,9 +74,26 @@ async def run(hass):
             else:
                 raise AssertionError("command was not invalidated by disconnect")
             assert not vector.state.online(now=monotonic(), max_age=90)
-            marker("restore_broker")
-            await eventually(lambda: mqtt.is_connected(hass))
-            assert await commands.get() == {"capabilities": {}}
+            native_subscribe = mqtt.async_subscribe
+            subscription_failures = 0
+
+            async def fail_first_resubscribe(instance, topic, handler, **kwargs):
+                nonlocal subscription_failures
+                if topic == TOPIC and not subscription_failures:
+                    subscription_failures += 1
+                    raise RuntimeError("Simulated transient subscribe failure after broker restart")
+                return await native_subscribe(instance, topic, handler, **kwargs)
+
+            # This lab is a disposable HA process; inject one failure while the
+            # actual broker reconnects and let the next call use the real API.
+            mqtt.async_subscribe = fail_first_resubscribe
+            try:
+                marker("restore_broker")
+                await eventually(lambda: mqtt.is_connected(hass))
+                assert await commands.get() == {"capabilities": {}}
+            finally:
+                mqtt.async_subscribe = native_subscribe
+            assert subscription_failures == 1
             assert count == 4, count
             epoch = vector.state.epoch
             await state({"on_off":"on", "mode":"manual", "speed":0,"stepper":1})
@@ -84,6 +101,13 @@ async def run(hass):
             await eventually(lambda: not vector.request_in_progress)
             assert vector.state.epoch == epoch
             marker("PASS_reconnect_no_replay")
+            marker("PASS_retry_after_real_broker_restart")
+
+            fresh_order = asyncio.create_task(vector.command({"capabilities":{"speed":2}}))
+            assert await commands.get() == {"capabilities":{"speed":2}}
+            await state({"speed":2})
+            await fresh_order
+            marker("PASS_fresh_command_after_reconnect")
         finally:
             close()
             model_unsub()
