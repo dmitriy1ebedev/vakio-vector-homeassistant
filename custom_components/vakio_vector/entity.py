@@ -22,8 +22,8 @@ class VectorEntity(Entity):
             identifiers={(DOMAIN, topic)}, manufacturer="VAKIO", model="Vector", name="VAKIO Vector",
         )
 
-    def fresh(self, key):
-        field = self.vector.state.fresh("capabilities", key, now=monotonic(), max_age=MAX_AGE)
+    def fresh(self, key, *, group="capabilities"):
+        field = self.vector.state.fresh(group, key, now=monotonic(), max_age=MAX_AGE)
         return field.value if field is not None else None
 
     @property
@@ -40,8 +40,8 @@ class VectorEntity(Entity):
     async def _async_check_freshness(self, _now):
         self.async_write_ha_state()
 
-    async def send(self, values):
+    async def send(self, values, *, group="capabilities"):
         try:
-            await self.vector.command({"capabilities": values})
+            await self.vector.command({group: values})
         except (VectorUnavailable, VectorBusy, TimeoutError) as err:
             raise HomeAssistantError("Vector did not confirm the requested state") from err

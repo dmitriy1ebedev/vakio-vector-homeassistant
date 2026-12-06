@@ -71,6 +71,36 @@ class MqttTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(task, 1)
         self.assertEqual(self.sent[0][1], {"capabilities": {}})
 
+    async def test_heat_fields_confirm_only_their_own_command(self):
+        def settings(value, *, retain=False):
+            self.now += 1
+            self.vector.receive(
+                SimpleNamespace(topic=self.vector.up, retain=retain, timestamp=self.now,
+                                payload=json.dumps({"settings": {"heater_state": value}})),
+                self.epoch,
+            )
+
+        settings("off")
+        target = await self.start(self.vector.command({"capabilities": {"heat": 22}}))
+        settings("off")
+        self.feed({"heat": 21})
+        await asyncio.sleep(0)
+        self.assertFalse(target.done())
+        self.feed({"heat": 22})
+        await asyncio.wait_for(target, 1)
+        self.assertEqual(self.vector.state.latest("settings", "heater_state").value, "off")
+
+        self.ready.clear()
+        heater = await self.start(self.vector.command({"settings": {"heater_state": "on"}}))
+        self.feed({"heat": 22})
+        settings("on", retain=True)
+        await asyncio.sleep(0)
+        self.assertFalse(heater.done())
+        settings("on")
+        await asyncio.wait_for(heater, 1)
+        self.assertEqual([x[1] for x in self.sent],
+                         [{"capabilities": {"heat": 22}}, {"settings": {"heater_state": "on"}}])
+
     async def test_timeout_does_not_retry_and_releases_slot(self):
         original_timeout = asyncio.timeout
         with patch("custom_components.vakio_vector.vector_mqtt.asyncio.timeout", side_effect=lambda _: original_timeout(0.01)):

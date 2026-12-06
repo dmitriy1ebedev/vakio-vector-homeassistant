@@ -6,7 +6,30 @@ from .entity import VectorEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([VectorPassive(entry.runtime_data, entry.data["topic"])])
+    vector, topic = entry.runtime_data, entry.data["topic"]
+    async_add_entities([VectorPassive(vector, topic), VectorHeater(vector, topic)])
+
+
+class VectorHeater(VectorEntity, SwitchEntity):
+    _attr_name = "Heater enabled"
+
+    def __init__(self, vector, topic):
+        super().__init__(vector, topic, "heater")
+
+    @property
+    def is_on(self):
+        setting = self.fresh("heater_state", group="settings")
+        return None if setting is None else setting == "on"
+
+    @property
+    def available(self):
+        return super().available and self.is_on is not None
+
+    async def async_turn_on(self, **kwargs):
+        await self.send({"heater_state": "on"}, group="settings")
+
+    async def async_turn_off(self, **kwargs):
+        await self.send({"heater_state": "off"}, group="settings")
 
 
 class VectorPassive(VectorEntity, SwitchEntity):
