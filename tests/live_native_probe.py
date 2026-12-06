@@ -203,6 +203,11 @@ async def run(hass):
         assert home.speed.value == 100 and seen[before:] == [{"capabilities": {"mode": "manual"}}]
         marker("PASS_hap_manual_does_not_change_speed")
 
+        if (CFG / "test_yaha").is_file():
+            from live_yaha_probe import run_yaha
+            await run_yaha(hass, fan=fan, passive=passive, damper=damper, heater=heater,
+                           target=temp, eventually=eventually, fields=fields, seen=seen, marker=marker)
+
         assert await hass.config_entries.async_unload(entry.entry_id)
         await eventually(lambda: not home.available)
         before = len(seen)

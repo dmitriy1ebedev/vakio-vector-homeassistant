@@ -65,6 +65,18 @@ def native_profile(*, fan, passive, damper, heater, target, key, name="Бриз�
             "type": "devices.types.ventilation",
             "name": name,
             **({"room": room} if room else {}),
+            # Report rejection to Alice before service dispatch; a script stop
+            # alone can leave a caller thinking the request was accepted.
+            "error_code_template": (
+                "{%- set s = capability.state -%}"
+                "{%- if capability.type == 'devices.capabilities.range' and s.instance == 'open' -%}"
+                "{%- if s.relative | default(false) or s.value | float(-1) not in [0, 100] -%}"
+                "INVALID_VALUE"
+                "{%- elif s.value | float(-1) == 0 and not (is_state('" + passive + "', 'on') or "
+                "is_state('" + damper + "', 'closed')) -%}"
+                "NOT_SUPPORTED_IN_CURRENT_MODE"
+                "{%- endif -%}{%- endif -%}"
+            ),
             "modes": {
                 "fan_speed": {mode: str(percent) for mode, percent in SPEEDS.items()},
                 "ventilation_mode": {"auto": "smart", "supply_air": "manual"},
