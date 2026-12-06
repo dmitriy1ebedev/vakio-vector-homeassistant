@@ -17,11 +17,11 @@ async def async_setup_entry(hass, entry):
         raise ConfigEntryNotReady("Vector requires the Home Assistant MQTT integration") from err
     entry.runtime_data = vector
     entry.async_on_unload(close)
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.FAN, Platform.SWITCH, Platform.NUMBER, Platform.SELECT])
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.FAN, Platform.SWITCH, Platform.NUMBER, Platform.SELECT, Platform.SENSOR])
     return True
 
 
 async def async_unload_entry(hass, entry):
     from homeassistant.const import Platform
 
-    return await hass.config_entries.async_unload_platforms(entry, [Platform.FAN, Platform.SWITCH, Platform.NUMBER, Platform.SELECT])
+    return await hass.config_entries.async_unload_platforms(entry, [Platform.FAN, Platform.SWITCH, Platform.NUMBER, Platform.SELECT, Platform.SENSOR])

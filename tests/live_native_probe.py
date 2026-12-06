@@ -127,10 +127,17 @@ async def run(hass):
             "display_auto": "disp_mode", "display_always": "always_on",
             "display_wakeup": "disp_wakeup",
         }
+        damper = eid("sensor", "damper")
         device_entities = [registry.async_get(e) for e in
-                           (fan, passive, heater, temp, display, bright, duration, boost,
+                           (fan, passive, heater, temp, display, bright, duration, boost, damper,
                             *(eid("switch", x) for x in toggles))]
-        assert len({r.entity_id for r in device_entities}) == 11
+        assert len({r.entity_id for r in device_entities}) == 12
+        before = len(seen)
+        for position, expected in enumerate(("opening", "open", "closing", "closed")):
+            await state("capabilities", {"stepper": position})
+            await eventually(lambda: hass.states.is_state(damper, expected))
+        assert len(seen) == before
+        marker("PASS_reported_damper_position")
         assert len({r.device_id for r in device_entities}) == 1
         assert hass.states.is_state(display, "unavailable")
         assert hass.states.is_state(duration, "unavailable")
