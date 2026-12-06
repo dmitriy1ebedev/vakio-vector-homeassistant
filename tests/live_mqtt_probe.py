@@ -116,6 +116,20 @@ async def run(hass):
             assert type(link["last_confirmed_command_ms"]) is int
             assert link["last_live_power_age_s"] is not None
             marker("PASS_link_diagnostics_tracks_real_broker_cycle")
+
+            passive = asyncio.create_task(vector.command({"capabilities": order}))
+            assert await commands.get() == {"capabilities": order}
+            # Firmware can report only the mover state and changing speed.
+            await state({"speed":0,"stepper":1})
+            assert await commands.get() == {"capabilities": {}}
+            await state(order | {"speed":1,"stepper":1})
+            await eventually(lambda: vector.state.latest("capabilities", "speed").value == 1)
+            assert not passive.done()
+            await state(order | {"stepper":1})
+            await passive
+            assert commands.empty()
+            assert vector.link_diagnostics()["counters"]["command_confirmed_by_refresh"] == 1
+            marker("PASS_passive_full_readback_no_second_control")
         finally:
             close()
             model_unsub()

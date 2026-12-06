@@ -133,6 +133,52 @@ class MqttTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(change, 1)
         self.assertEqual([x[1] for x in self.sent], [{"capabilities": {}}])
 
+    async def test_passive_partial_reply_needs_fresh_readback_without_resending_control(self):
+        values = {"on_off": "on", "mode": "manual", "speed": 0}
+        original_timeout = asyncio.timeout
+        waits = iter((0.05, 0.9))
+
+        with patch("custom_components.vakio_vector.vector_mqtt.asyncio.timeout",
+                   side_effect=lambda _: original_timeout(next(waits))):
+            task = await self.start(self.vector.command({"capabilities": values}))
+            self.ready.clear()
+            self.feed({"speed": 0, "stepper": 1})
+            try:
+                await asyncio.wait_for(self.ready.wait(), 1)
+                self.assertEqual(self.sent[-1][1], {"capabilities": {}})
+                self.feed({**values, "stepper": 1}, retain=True)
+                self.feed({**values, "speed": 1, "stepper": 1})
+                await asyncio.sleep(0)
+                self.assertFalse(task.done())
+                self.feed({**values, "stepper": 1})
+                await asyncio.wait_for(task, 1)
+            finally:
+                await asyncio.gather(task, return_exceptions=True)
+        self.assertEqual([x[1] for x in self.sent], [{"capabilities": values}, {"capabilities": {}}])
+        stats = self.vector.link_diagnostics()["counters"]
+        self.assertEqual(stats["command_confirmed_by_refresh"], 1)
+        self.assertEqual(stats["command_confirmed"], 1)
+
+    async def test_passive_entering_readback_does_not_cross_mqtt_epoch(self):
+        values = {"on_off": "on", "mode": "manual", "speed": 0}
+        original_timeout = asyncio.timeout
+        waits = iter((0.05, 0.9))
+        with patch("custom_components.vakio_vector.vector_mqtt.asyncio.timeout",
+                   side_effect=lambda _: original_timeout(next(waits))):
+            task = await self.start(self.vector.command({"capabilities": values}))
+            self.ready.clear()
+            try:
+                await asyncio.wait_for(self.ready.wait(), 1)
+                self.vector.connection(False)
+                epoch = self.vector.connection(True)
+                self.feed({**values, "stepper": 1}, epoch=epoch)
+                with self.assertRaises(VectorUnavailable):
+                    await task
+            finally:
+                await asyncio.gather(task, return_exceptions=True)
+        self.assertEqual([x[1] for x in self.sent], [{"capabilities": values}, {"capabilities": {}}])
+        self.assertEqual(self.vector.link_diagnostics()["counters"]["command_confirmed"], 0)
+
     async def test_timeout_does_not_retry_and_releases_slot(self):
         original_timeout = asyncio.timeout
         with patch("custom_components.vakio_vector.vector_mqtt.asyncio.timeout", side_effect=lambda _: original_timeout(0.01)):

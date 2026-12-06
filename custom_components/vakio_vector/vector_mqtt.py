@@ -47,7 +47,7 @@ class VectorMqtt:
         self._stats = dict.fromkeys((
             "subscription_errors", "ignored_packets", "invalid_packets", "live_packets",
             "read_confirmed", "read_timeouts", "read_unconfirmed",
-            "command_confirmed", "command_timeouts", "command_unconfirmed",
+            "command_confirmed", "command_timeouts", "command_unconfirmed", "command_confirmed_by_refresh",
         ), 0)
 
     def listen(self, callback):
@@ -157,7 +157,8 @@ class VectorMqtt:
                     for name, value in fields.items()}
         if expected.keys() & {("capabilities", "stepper"), ("settings", "sens_co2")}:
             raise ValueError("read-only Vector field")
-        if expected.get(("capabilities", "speed")) == 0:
+        passive = expected.get(("capabilities", "speed")) == 0
+        if passive:
             if valid != _PASSIVE:
                 raise ValueError("speed zero only supported as passive ventilation")
             expected["capabilities", "stepper"] = 1
@@ -174,7 +175,20 @@ class VectorMqtt:
             if (not self._connected or self.state.epoch != epoch or
                     not self.state.online(now=self._clock(), max_age=MAX_AGE)):
                 raise VectorUnavailable("Vector session changed before command was sent")
-            await self._exchange(valid, expected, kind="command")
+            started = self._clock()
+            try:
+                await self._exchange(valid, expected, kind="command")
+            except TimeoutError:
+                if not passive:
+                    raise
+                if not self._connected or self.state.epoch != epoch:
+                    raise VectorUnavailable("MQTT session changed before passive readback") from None
+                # A moving damper can emit only changed fields. Ask for fresh
+                # state once; never resend an actuator command after a timeout.
+                await self._exchange({"capabilities": {}}, expected, kind="read")
+                self._stats["command_confirmed"] += 1
+                self._stats["command_confirmed_by_refresh"] += 1
+                self._last_command_ms = max(0, round((self._clock() - started) * 1000))
         finally:
             self._command_active = False
 
