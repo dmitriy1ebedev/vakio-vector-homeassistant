@@ -10,7 +10,13 @@ from .vector_mqtt import valid_topic
 
 
 def legacy_exists(hass, legacy_id):
-    return dr.async_get(hass).async_get_device(identifiers={("mqtt", legacy_id)}) is not None
+    registry = dr.async_get(hass)
+    identifiers = {("mqtt", legacy_id)}
+    # Any matching legacy device blocks installation, even when newer HA
+    # allows the same MQTT identifier in several config entries.
+    if (get_devices := getattr(registry, "async_get_devices", None)) is not None:
+        return bool(get_devices(identifiers=identifiers))
+    return registry.async_get_device(identifiers=identifiers) is not None
 
 
 class VectorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
