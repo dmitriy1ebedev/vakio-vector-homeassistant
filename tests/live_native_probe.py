@@ -176,7 +176,47 @@ async def run(hass):
                                  {"capabilities": {"blow": "off"}}]
         marker("PASS_explicit_boost_is_a_separate_command")
 
+        from types import SimpleNamespace
+        from pyhap.loader import Loader
+        from homekit_accessory import VectorEntities
+        from homekit_ha_binding import bind_accessory
+
+        driver = SimpleNamespace(loader=Loader(), publish=lambda *args: None)
+        home, unbind = bind_accessory(hass, driver, "Lab Vector", VectorEntities(fan, passive), aid=2)
+        assert home.available and home.active.value == 1 and home.speed.value == 100
+        before = len(seen)
+        home.passive.client_update_value(True)
+        assert home.passive.value is False
+        await eventually(lambda: home.passive.value is True)
+        assert (home.active.value, home.speed.value) == (0, 0)
+        assert seen[before:] == [{"capabilities": {"on_off": "on", "mode": "manual", "speed": 0}}]
+        marker("PASS_hap_passive_uses_native_action")
+
+        # A physical report can change the accessory independently from a HAP command.
+        fields.update(on_off="on", mode="smart", speed=7, stepper=1)
+        await state("capabilities", fields)
+        await eventually(lambda: home.mode.value == 1 and home.speed.value == 100)
+        before = len(seen)
+        home.mode.client_update_value(0)
+        assert home.mode.value == 1
+        await eventually(lambda: home.mode.value == 0)
+        assert home.speed.value == 100 and seen[before:] == [{"capabilities": {"mode": "manual"}}]
+        marker("PASS_hap_manual_does_not_change_speed")
+
         assert await hass.config_entries.async_unload(entry.entry_id)
+        await eventually(lambda: not home.available)
+        before = len(seen)
+        try:
+            home.mode.client_update_value(1)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Unavailable accessory accepted a command")
+        unbind()
+        unbind()
+        await asyncio.sleep(.2)
+        assert len(seen) == before
+        marker("PASS_hap_unload_blocks_writes")
         await eventually(lambda: not entry.runtime_data.state.online(now=__import__("time").monotonic(),
                                                                       max_age=90)
                          if hasattr(entry, "runtime_data") else True)
