@@ -44,6 +44,7 @@ async def async_bind(hass, topic, *, auto_poll=True, retry_sleep=asyncio.sleep):
                 unsub = await mqtt.async_subscribe(hass, vector.up, received, qos=0, encoding=None)
                 break
             except Exception as err:
+                vector.subscription_failed(epoch)
                 if not retry:
                     raise
                 # The MQTT transport may still be connected after a failed
@@ -66,7 +67,7 @@ async def async_bind(hass, topic, *, auto_poll=True, retry_sleep=asyncio.sleep):
         nonlocal active, task, poll_task
         if closed:
             return
-        epoch = vector.connection(False)
+        epoch = vector.connection(False, subscribing=connected)
         if poll_task is not None:
             poll_task.cancel()
             poll_task = None

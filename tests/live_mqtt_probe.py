@@ -46,6 +46,7 @@ async def run(hass):
         try:
             await eventually(lambda: vector.state.latest("capabilities", "on_off") is not None)
             assert not vector.state.online(now=monotonic(), max_age=90)
+            assert vector.link_diagnostics()["phase"] == "awaiting_device_state"
             marker("PASS_retained_not_online")
 
             assert await commands.get() == {"capabilities": {}}
@@ -70,6 +71,7 @@ async def run(hass):
             try:
                 await pending
             except VectorUnavailable:
+                assert vector.link_diagnostics()["phase"] == "mqtt_disconnected"
                 marker("PASS_disconnect")
             else:
                 raise AssertionError("command was not invalidated by disconnect")
@@ -108,6 +110,12 @@ async def run(hass):
             await state({"speed":2})
             await fresh_order
             marker("PASS_fresh_command_after_reconnect")
+            link = vector.link_diagnostics()
+            assert link["phase"] == "ready" and link["counters"]["subscription_errors"] == 1
+            assert link["counters"]["command_confirmed"] == 2 and link["counters"]["command_unconfirmed"] == 1
+            assert type(link["last_confirmed_command_ms"]) is int
+            assert link["last_live_power_age_s"] is not None
+            marker("PASS_link_diagnostics_tracks_real_broker_cycle")
         finally:
             close()
             model_unsub()

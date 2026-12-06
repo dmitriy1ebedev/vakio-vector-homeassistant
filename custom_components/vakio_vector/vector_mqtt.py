@@ -6,6 +6,7 @@ import json
 import re
 from time import monotonic
 
+from .const import MAX_AGE
 from .vector_protocol import PacketError, VectorState, decode_packet
 
 def valid_topic(topic: object) -> bool:
@@ -40,6 +41,14 @@ class VectorMqtt:
         self._pending = None
         self._connected_at = 0
         self._listeners = set()
+        self._subscribing = False
+        self._last_live_packet = None
+        self._last_command_ms = None
+        self._stats = dict.fromkeys((
+            "subscription_errors", "ignored_packets", "invalid_packets", "live_packets",
+            "read_confirmed", "read_timeouts", "read_unconfirmed",
+            "command_confirmed", "command_timeouts", "command_unconfirmed",
+        ), 0)
 
     def listen(self, callback):
         self._listeners.add(callback)
@@ -53,9 +62,39 @@ class VectorMqtt:
     def request_in_progress(self):
         return self._busy
 
-    def connection(self, connected):
+    def link_diagnostics(self):
+        """Return state/ages and fixed counters only, never topics or payloads."""
+        now = self._clock()
+        power = self.state.latest("capabilities", "on_off")
+        live_power = power is not None and not power.retained and power.epoch == self.state.epoch
+        if not self._connected:
+            phase = "subscribing" if self._subscribing else "mqtt_disconnected"
+        elif not live_power:
+            phase = "awaiting_device_state"
+        elif not self.state.online(now=now, max_age=MAX_AGE):
+            phase = "device_state_stale"
+        else:
+            phase = "ready"
+        return {
+            "phase": phase,
+            "epoch": self.state.epoch,
+            "last_live_packet_age_s": round(max(0, now - self._last_live_packet), 1)
+            if self._last_live_packet is not None else None,
+            "last_live_power_age_s": round(max(0, now - power.received_at), 1) if live_power else None,
+            "last_confirmed_command_ms": self._last_command_ms,
+            "request_in_progress": self._busy,
+            "counters": dict(self._stats),
+        }
+
+    def subscription_failed(self, epoch):
+        if epoch == self.state.epoch and self._subscribing:
+            self._stats["subscription_errors"] += 1
+
+    def connection(self, connected, *, subscribing=False):
         """Begin a new epoch; return its token for the MQTT callback."""
         self._connected = connected
+        self._subscribing = subscribing and not connected
+        self._last_live_packet = None
         self._connected_at = self._clock()
         epoch = self.state.new_epoch()
         if self._pending is not None:
@@ -68,19 +107,25 @@ class VectorMqtt:
     def connection_ready(self, epoch):
         if epoch == self.state.epoch:
             self._connected = True
+            self._subscribing = False
 
     def receive(self, message, epoch):
         if (not self._connected or epoch != self.state.epoch or
                 message.topic != self.up or
                 (not message.retain and not
                  self._connected_at <= message.timestamp <= self._clock())):
+            self._stats["ignored_packets"] += 1
             return
         try:
             updates = self.state.ingest(message.payload, received_at=message.timestamp,
                               retained=message.retain, epoch=epoch)
         except PacketError:
+            self._stats["invalid_packets"] += 1
             return
         if updates:
+            if not message.retain:
+                self._stats["live_packets"] += 1
+                self._last_live_packet = max(self._last_live_packet or 0, message.timestamp)
             self.notify()
         if message.retain or self._pending is None:
             return
@@ -99,10 +144,10 @@ class VectorMqtt:
         """Read power state with a bounded wait; no output state is changed."""
         if self._command_active:
             raise VectorBusy("user command has priority over background refresh")
-        await self._exchange({"capabilities": {}}, {("capabilities", "on_off"): None})
+        await self._exchange({"capabilities": {}}, {("capabilities", "on_off"): None}, kind="read")
 
     async def command(self, groups):
-        if not self.state.online(now=self._clock(), max_age=90):
+        if not self.state.online(now=self._clock(), max_age=MAX_AGE):
             raise VectorUnavailable("Vector has not reported recent power state")
         payload = json.dumps(groups, separators=(",", ":"), allow_nan=False)
         valid = decode_packet(payload)
@@ -127,13 +172,13 @@ class VectorMqtt:
                 async with asyncio.timeout(5.5):
                     await self._idle.wait()
             if (not self._connected or self.state.epoch != epoch or
-                    not self.state.online(now=self._clock(), max_age=90)):
+                    not self.state.online(now=self._clock(), max_age=MAX_AGE)):
                 raise VectorUnavailable("Vector session changed before command was sent")
-            await self._exchange(valid, expected)
+            await self._exchange(valid, expected, kind="command")
         finally:
             self._command_active = False
 
-    async def _exchange(self, groups, expected):
+    async def _exchange(self, groups, expected, *, kind):
         if not self._connected:
             raise VectorUnavailable("MQTT is unavailable")
         if self._busy:
@@ -143,13 +188,23 @@ class VectorMqtt:
         epoch = self.state.epoch
         try:
             future = asyncio.get_running_loop().create_future()
-            self._pending = (future, self._clock(), expected)
+            started = self._clock()
+            self._pending = (future, started, expected)
             async with asyncio.timeout(5):
                 # QoS 0 + non-retained: do not queue control packets for reconnect.
                 await self._publish(self.down, json.dumps(groups, separators=(",", ":")),
                                     qos=0, retain=False)
                 if not await future or epoch != self.state.epoch:
                     raise VectorUnavailable("MQTT session changed; command not confirmed")
+            self._stats[kind + "_confirmed"] += 1
+            if kind == "command":
+                self._last_command_ms = max(0, round((self._clock() - started) * 1000))
+        except TimeoutError:
+            self._stats[kind + "_timeouts"] += 1
+            raise
+        except Exception:
+            self._stats[kind + "_unconfirmed"] += 1
+            raise
         finally:
             if self._pending is not None:
                 self._pending[0].cancel()
