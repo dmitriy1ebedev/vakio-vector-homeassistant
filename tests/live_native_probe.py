@@ -23,7 +23,7 @@ async def eventually(predicate):
 
 
 async def run(hass):
-    fields = {"on_off": "off", "mode": "manual", "speed": 0, "stepper": 3, "heat": 5}
+    fields = {"on_off": "off", "mode": "manual", "speed": 0, "stepper": 3, "heat": 5, "blow": "off"}
     seen = []
 
     async def state(group, values, *, retain=False):
@@ -115,6 +115,59 @@ async def run(hass):
         assert float(hass.states.get(temp).state) == 22
         assert hass.states.get(fan).attributes["percentage"] == 100
         marker("PASS_heater_does_not_change_fan_or_setpoint")
+
+        def eid(domain, suffix):
+            return registry.async_get_entity_id(domain, "vakio_vector", f"lab_vector:{suffix}")
+
+        display = eid("select", "display_orientation")
+        bright = eid("number", "display_brightness")
+        duration = eid("number", "blow_time")
+        boost = eid("switch", "boost")
+        toggles = {
+            "display_auto": "disp_mode", "display_always": "always_on",
+            "display_wakeup": "disp_wakeup",
+        }
+        device_entities = [registry.async_get(e) for e in
+                           (fan, passive, heater, temp, display, bright, duration, boost,
+                            *(eid("switch", x) for x in toggles))]
+        assert len({r.entity_id for r in device_entities}) == 11
+        assert len({r.device_id for r in device_entities}) == 1
+        assert hass.states.is_state(display, "unavailable")
+        assert hass.states.is_state(duration, "unavailable")
+        await state("settings", {"disp_rotate": 0, "disp_bright": 60, "blow_time": 2,
+                                 "disp_mode": "off", "always_on": "off", "disp_wakeup": "off"})
+        await eventually(lambda: hass.states.is_state(display, "Portrait"))
+
+        async def change(domain, action, entity, **values):
+            await hass.services.async_call(domain, action, {"entity_id": entity, **values},
+                                           blocking=True)
+
+        before = len(seen)
+        await change("select", "select_option", display, option="Landscape inverted")
+        await eventually(lambda: hass.states.is_state(display, "Landscape inverted"))
+        await change("number", "set_value", bright, value=80)
+        await change("number", "set_value", duration, value=4)
+        await eventually(lambda: float(hass.states.get(duration).state) == 4)
+        for key in toggles:
+            await change("switch", "turn_on", eid("switch", key))
+        assert seen[before:] == [{"settings": {"disp_rotate": 3}},
+                                 {"settings": {"disp_bright": 80}},
+                                 {"settings": {"blow_time": 4}},
+                                 *({"settings": {x: "on"}} for x in toggles.values())]
+        assert hass.states.is_state(display, "Landscape inverted")
+        assert hass.states.is_state(boost, "off")
+        assert hass.states.is_state(heater, "off")
+        assert hass.states.get(fan).attributes["percentage"] == 100
+        marker("PASS_display_and_timer_are_side_effect_free")
+
+        before = len(seen)
+        await change("switch", "turn_on", boost)
+        await eventually(lambda: hass.states.is_state(boost, "on"))
+        await change("switch", "turn_off", boost)
+        await eventually(lambda: hass.states.is_state(boost, "off"))
+        assert seen[before:] == [{"capabilities": {"blow": "on"}},
+                                 {"capabilities": {"blow": "off"}}]
+        marker("PASS_explicit_boost_is_a_separate_command")
 
         assert await hass.config_entries.async_unload(entry.entry_id)
         await eventually(lambda: not entry.runtime_data.state.online(now=__import__("time").monotonic(),
