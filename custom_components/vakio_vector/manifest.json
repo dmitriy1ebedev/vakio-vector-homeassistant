@@ -5,7 +5,7 @@
   "codeowners": [],
   "config_flow": true,
   "dependencies": [
-    "mqtt"
+    "application_credentials"
   ],
   "documentation": "https://github.com/dmitriy1ebedev/vakio-vector-homeassistant",
   "iot_class": "local_push",

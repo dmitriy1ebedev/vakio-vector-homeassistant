@@ -9,6 +9,11 @@ _ORIENTATIONS = ("Portrait", "Portrait inverted", "Landscape", "Landscape invert
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.data.get("transport") == "yandex":
+        from .yandex_runtime import platform_entities
+
+        async_add_entities(platform_entities(entry, "select"))
+        return
     async_add_entities([VectorOrientation(entry.runtime_data, entry.data["topic"])])
 
 

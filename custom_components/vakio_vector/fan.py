@@ -10,6 +10,11 @@ _MODES = ["manual", "smart"]
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.data.get("transport") == "yandex":
+        from .yandex_runtime import platform_entities
+
+        async_add_entities(platform_entities(entry, "fan"))
+        return
     async_add_entities([VectorFan(entry.runtime_data, entry.data["topic"])])
 
 

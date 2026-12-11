@@ -8,6 +8,11 @@ from .entity import VectorEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.data.get("transport") == "yandex":
+        from .yandex_runtime import platform_entities
+
+        async_add_entities(platform_entities(entry, "number"))
+        return
     vector, topic = entry.runtime_data, entry.data["topic"]
     async_add_entities([VectorHeatTarget(vector, topic), VectorBlowTime(vector, topic),
                         VectorDisplayBrightness(vector, topic)])

@@ -7,6 +7,11 @@ _DAMPER = ("opening", "open", "closing", "closed")
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.data.get("transport") == "yandex":
+        from .yandex_runtime import platform_entities
+
+        async_add_entities(platform_entities(entry, "sensor"))
+        return
     async_add_entities([VectorDamper(entry.runtime_data, entry.data["topic"])])
 
 

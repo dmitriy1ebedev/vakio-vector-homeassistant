@@ -6,7 +6,22 @@
         "description": "Use the topic configured in the Vector local MQTT settings. Remove the old MQTT package first; supply its device ID if it was customized.",
         "data": {
           "topic": "MQTT topic",
-          "legacy_device_id": "Legacy MQTT device ID (optional)"
+          "legacy_device_id": "Legacy MQTT device ID (optional)",
+          "yandex_cloud": "Use official Yandex Smart Home cloud"
+        }
+      },
+      "yandex": {
+        "title": "Yandex Smart Home OAuth",
+        "description": "Sign in using your own Yandex application credentials. Read-only unless you explicitly enable commands.",
+        "data": {
+          "yandex_control": "Allow control (iot:control)"
+        }
+      },
+      "yandex_device": {
+        "title": "Choose one Vector in Yandex",
+        "description": "Select the VAKIO ventilation device you recognize. Devices are never selected automatically.",
+        "data": {
+          "yandex_device_id": "Ventilation device"
         }
       }
     },
@@ -14,10 +29,21 @@
       "invalid_topic": "Use one MQTT topic segment (letters, digits, underscore or hyphen).",
       "invalid_legacy_device_id": "Use lowercase letters, digits or underscore.",
       "legacy_exists": "The old MQTT device is still registered. Remove the old package and its device first.",
-      "mqtt_required": "Set up the Home Assistant MQTT integration first."
+      "mqtt_required": "Set up the Home Assistant MQTT integration first.",
+      "yandex_device_unavailable": "The selected device could not be verified using this account."
     },
     "abort": {
-      "already_configured": "This Vector topic is already configured."
+      "already_configured": "This Vector topic is already configured.",
+      "yandex_device_unavailable": "The configured Vector is unavailable in this Yandex account.",
+      "yandex_cannot_connect": "Could not read the Yandex Smart Home inventory.",
+      "yandex_no_ventilation": "The account did not return any ventilation devices.",
+      "unsupported_reconfigure": "This transport does not support reconfiguration.",
+      "oauth_implementation_unavailable": "Yandex OAuth is currently unavailable.",
+      "missing_credentials": "Add your Yandex OAuth application credentials in Home Assistant.",
+      "transport_conflict": "Remove the existing Vector configuration before selecting a different transport."
     }
+  },
+  "application_credentials": {
+    "description": "Create a Web application in [Yandex OAuth]({oauth_creds_url}), register {redirect_url}, and enable iot:view. Add iot:control only if you intend to use cloud commands."
   }
 }

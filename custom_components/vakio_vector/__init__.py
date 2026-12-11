@@ -3,6 +3,10 @@ from .const import DOMAIN
 
 
 async def async_setup_entry(hass, entry):
+    if entry.data.get("transport") == "yandex":
+        from .yandex_runtime import async_setup
+
+        return await async_setup(hass, entry)
     from homeassistant.const import Platform
     from homeassistant.exceptions import ConfigEntryNotReady
 
@@ -23,5 +27,10 @@ async def async_setup_entry(hass, entry):
 
 async def async_unload_entry(hass, entry):
     from homeassistant.const import Platform
+
+    if entry.data.get("transport") == "yandex":
+        from .yandex_runtime import PLATFORMS
+
+        return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     return await hass.config_entries.async_unload_platforms(entry, [Platform.FAN, Platform.SWITCH, Platform.NUMBER, Platform.SELECT, Platform.SENSOR])
